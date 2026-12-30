@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none';">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Passkey Lockout Simulator · Zero Myth Lab</title>
+<style>
+  :root { color-scheme: dark; font: 16px/1.55 system-ui,sans-serif; --bg:#10161d; --panel:#18212b; --line:#354352; --ink:#f3f6f8; --muted:#b6c4d2; --red:#ff7885; --green:#73e0b2; --gold:#f7c984; }
+  *,*::before,*::after { box-sizing:border-box; }
+  body { margin:0; color:var(--ink); background:radial-gradient(ellipse at 60% 0,#202f3c,var(--bg) 45rem); }
+  header { position:sticky; top:0; z-index:1; background:#10161df5; border-bottom:1px solid var(--line); }
+  header > div, main { max-width:76rem; margin:auto; padding:1rem clamp(1rem,3vw,2.5rem); }
+  header > div { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.25rem 1rem; }
+  .brand { font-weight:800; letter-spacing:.075em; }
+  .network { color:var(--green); font: .83rem ui-monospace,monospace; }
+  h1,h2,h3,p,figure { margin:0; }
+  h1 { margin:.7rem 0; max-width:24ch; letter-spacing:-.045em; font-size:clamp(2rem,5vw,3.55rem); line-height:1.02; }
+  h2 { font-size:1.24rem; } h3 { font-size:1rem; }
+  .intro { max-width:68ch; color:var(--muted); }
+  .layout { display:grid; grid-template-columns:minmax(0,21rem) minmax(0,1fr); gap:1.1rem; margin:1.5rem 0; align-items:start; }
+  .panel { padding:clamp(.85rem,2vw,1.25rem); background:var(--panel); border:1px solid var(--line); border-radius:14px; }
+  .controls > * + *, .results > * + * { margin-top:1rem; }
+  fieldset { min-width:0; border:0; padding:0; margin-left:0; margin-right:0; }
+  legend,summary { font-weight:750; margin-bottom:.4rem; }
+  summary,button,input { cursor:pointer; }
+  label { display:flex; gap:.55rem; align-items:flex-start; padding:.24rem 0; }
+  label input[type=checkbox] { margin:.38em 0 0; inline-size:1rem; block-size:1rem; flex:none; accent-color:var(--green); }
+  label.range { justify-content:space-between; font-size:.93rem; }
+  input[type=range] { display:block; width:100%; accent-color:var(--green); margin:0 0 .7rem; }
+  :focus-visible { outline:2px solid var(--gold); outline-offset:3px; }
+  .small, figcaption { color:var(--muted); font-size:.88rem; }
+  .score { color:var(--red); font-size:clamp(1.1rem,3vw,1.6rem); font-weight:850; }
+  [data-level=buffered] { color:var(--gold); } [data-level=resilient] { color:var(--green); }
+  .topline,.actions { display:flex; flex-wrap:wrap; gap:.65rem 1rem; align-items:center; justify-content:space-between; }
+  .stage { background:#111923; border:1px solid var(--line); border-radius:10px; }
+  svg { display:block; width:100%; height:auto; }
+  .node { fill:#192531; stroke:#587181; stroke-width:2; }
+  .node.blocked { stroke:var(--red); } .node.reachable { stroke:var(--green); }
+  .link { fill:none; stroke:#7a94a6; stroke-width:2.5; }
+  .link.hot { stroke:var(--red); stroke-dasharray:7 5; animation:trace 1.1s linear infinite; }
+  .link.exit { stroke:var(--green); stroke-width:4; }
+  @keyframes trace { to { stroke-dashoffset:-24; } }
+  @media(prefers-reduced-motion:reduce) { .link.hot { animation:none; } }
+  .label { fill:var(--ink); font-size:15px; font-weight:700; text-anchor:middle; }
+  .graph-note { fill:#b6c4d2; font-size:13px; text-anchor:middle; }
+  figcaption { padding:.55rem .7rem; }
+  .reach,.trees { padding:0; margin:0; list-style:none; display:grid; gap:.55rem; }
+  .reach { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .reach li,.trees li { padding:.55rem .65rem; border:1px solid var(--line); border-radius:8px; }
+  .reach b,.reach span { display:block; }
+  .ok { color:var(--green); } .bad { color:var(--red); }
+  .trees summary { margin:0; }
+  .trees details > p,.trees ol { margin:.4rem 0; }
+  .trees ol { padding-left:1.25rem; }
+  button { font:inherit; font-weight:750; color:var(--ink); background:#243443; border:1px solid #556d7b; padding:.48rem .75rem; border-radius:7px; }
+  button:hover { border-color:var(--green); }
+  .worksheet { display:none; }
+  @media(max-width:780px) { .layout { grid-template-columns:1fr; } }
+  @media(max-width:460px) { .reach { grid-template-columns:1fr; } }
+  @page { margin:16mm; }
+  @media print {
+    body { background:white; color:black; font:11pt/1.4 system-ui,sans-serif; }
+    header,main { display:none !important; }
+    .worksheet { display:block; }
+    .worksheet h1 { font-size:22pt; max-width:none; }
+    .worksheet section { margin-top:8mm; break-inside:avoid; }
+    .writing { border:1px solid black; height:22mm; margin-top:2mm; }
+  }
+
+    .lab-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 0 1rem; font-size: .82rem; font-weight: 600; }
+    .lab-nav a { display: inline-flex; align-items: center; min-height: 44px; color: #bbc4c8; text-decoration: none; }
+    .lab-nav a:first-child { color: #91dcbd; margin-right: auto; }
+    .lab-nav a:hover { color: #f4f2ed; text-decoration: underline; text-underline-offset: 4px; }
+    @media (max-width: 380px) { .lab-nav { gap: 0 .6rem; font-size: .76rem; } }
+    @media print { .lab-nav { display:none; } }
+    .lab-nav { margin-inline:auto; max-width:76rem; padding-inline:clamp(1rem,3vw,2.5rem); }
+  /* Episode workspace. Bundled inline so a saved tool works without the hub. */
+@media screen {
+  :root {
+    --lab-paper:#f5f5f0; --lab-muted:#b3bdbd; --lab-green:#94efc0;
+    --lab-line:#343c3d; --lab-panel:#1b2122; --lab-ink:#121617;
+    --lab-ease:cubic-bezier(.22,1,.36,1);
+    --green:var(--lab-green); --mint:var(--lab-green); --muted:var(--lab-muted);
+    --panel:var(--lab-panel); --line:var(--lab-line); --edge:var(--lab-line);
+    --bg:var(--lab-ink); --base:var(--lab-ink);
+    font-size:16px;
+    accent-color:var(--lab-green);
+  }
+  body {background:var(--lab-ink);color:var(--lab-paper);font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+  ::selection {background:var(--lab-green);color:#101916}
+  body .lab-nav,body main,body footer.wrap,body .lab-head {
+    width:min(91%,1300px);margin-inline:auto;max-width:none;padding-inline:0;
+  }
+  body .lab-nav {min-height:70px;border-bottom:1px solid var(--lab-line);gap:20px}
+  .lab-nav a:first-child {color:var(--lab-paper);letter-spacing:-.035em;gap:9px;font-size:1.22rem;font-weight:740}
+  .lab-nav a:first-child svg {width:33px;height:28px;fill:var(--lab-green)}
+  .lab-nav a:hover {color:var(--lab-green);text-decoration:none}
+  .lab-nav a {font-size:.9rem;font-weight:530}
+  .lab-nav .issue {font:500 .75rem ui-monospace,Menlo,monospace;color:var(--lab-muted);letter-spacing:.03em;border-left:1px solid #4e5655;padding-left:14px;margin-left:5px}
+  body .lab-head {display:flex;align-items:center;justify-content:space-between;gap:14px 30px;padding-block:30px 25px;position:static;background:none;border:0;min-height:0}
+  .lab-head .lab-copy {min-width:0;flex:1}
+  body .lab-head h1 {font-size:clamp(2rem,3.85vw,3.8rem);letter-spacing:-.04em;line-height:1.08;max-width:none;text-wrap:balance;font-weight:710;margin:0;color:var(--lab-paper)}
+  .lab-head h1 em {color:var(--lab-green);font:italic 1.03em/1 Georgia,serif;letter-spacing:-.04em}
+  .lab-head .lab-deck {font-size:1rem;color:var(--lab-muted);line-height:1.5;max-width:65ch;margin:10px 0 0}
+  .lab-side {flex:0 1 auto;min-width:0;max-width:40%;text-align:right}
+  .lab-head .lab-side :is(.monitor,.meter,.privacy,.traffic,.network,#network-totals) {
+    color:var(--lab-green);background:none;padding:0;border:none;font:500 .8rem/1.65 ui-monospace,Menlo,monospace;
+    letter-spacing:0;margin:0;white-space:normal;overflow-wrap:anywhere;max-width:100%;
+  }
+  .lab-head .lab-side :is(.alert,.error,.blocked,.warn) {color:#ff9c91}
+  .lab-head .lab-side .monitor-top,.lab-side #network-assets,.lab-side .monitor>small:not([id]) {display:none}
+  .lab-head .lab-side .alert #network-totals {color:inherit}
+  .lab-side .lab-help {margin:7px 0 0;padding:0;border:none;background:none;display:block}
+  .lab-help summary {cursor:pointer;display:inline-flex;align-items:center;gap:9px;color:var(--lab-paper);font-size:.91rem;min-height:38px;list-style:none;font-weight:560}
+  .lab-help summary::-webkit-details-marker {display:none}
+  .lab-help summary::after {content:"";width:7px;height:7px;transform:rotate(45deg);border:solid var(--lab-green);border-width:0 1.6px 1.6px 0;margin:0 4px 4px}
+  .lab-help[open] summary::after {transform:rotate(225deg);margin-block:5px 0}
+  .lab-help ol {margin:4px 0 0;padding:0 0 0 1.4rem;max-width:39ch;font-size:.91rem;line-height:1.5;text-align:left;color:var(--lab-muted)}
+  .lab-help li::marker {color:var(--lab-green)}
+  body main {padding-block:0 48px}
+  main :is(.panel,.section,.controls,.chart,.metric,.result-card,.proof,.results-card) {border-radius:14px}
+  main :is(.panel,.section) {background:var(--lab-panel);border-color:var(--lab-line);padding:clamp(16px,1.65vw,26px)}
+  main h2,main .panel-title {font-size:clamp(1.18rem,1.58vw,1.46rem);line-height:1.25;letter-spacing:-.025em;font-weight:650}
+  main :is(input[type=number],input[type=text],select,textarea) {border-radius:8px;border-color:#445051;background:#111617;color:var(--lab-paper);caret-color:var(--lab-green)}
+  main :is(input[type=number],input[type=text],select) {min-height:42px}
+  main :is(input,textarea,select):focus {border-color:var(--lab-green)}
+  body :focus-visible {outline:2px solid var(--lab-green);outline-offset:3px}
+  main input[type=range] {cursor:ew-resize;accent-color:var(--lab-green)}
+  main button {border-radius:8px}
+  main button.primary {border-color:transparent;background:var(--lab-green);color:#10241a;font-weight:670}
+  main button.primary:enabled:hover {color:#101916;background:#baf7d6}
+  main button:disabled {cursor:not-allowed}
+  main :is(output,.numeric,td) {font-variant-numeric:tabular-nums}
+  main :is(.panel,.section):focus-within {border-color:#557969}
+  @media (max-width:940px) {
+    body .lab-head {display:block;padding-block:22px 15px}
+    .lab-side {text-align:left;max-width:none;margin-top:10px}
+    .lab-side .lab-help {margin:0}
+    .lab-help ol {max-width:none}
+    .lab-head .lab-side :is(.monitor,.meter,.privacy,.traffic,.network,#network-totals) {font-size:.75rem;text-align:left}
+  }
+  @media (max-width:640px) {
+    body .lab-nav {gap:12px;min-height:58px}
+    .lab-nav a:first-child {font-size:1rem;gap:6px}
+    .lab-nav a:first-child svg {width:25px}
+    .lab-nav a {font-size:.81rem}
+    .lab-nav .issue,.lab-nav .handle {display:none}
+    .lab-head .lab-deck {font-size:.94rem;margin-top:8px}
+    main :is(input[type=number],input[type=text],select,textarea) {font-size:16px}
+    main :is(.panel,.section) {padding:14px}
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    main button,.lab-nav a,.lab-help summary::after {transition:color .14s,background-color .15s,border-color .15s,transform .16s var(--lab-ease)}
+    main button:enabled:active {transform:scale(.965)}
+    main :is(.panel,.section) {transition:border-color .18s}
+    .lab-help[open] ol {animation:lab-in .22s var(--lab-ease)}
+    @keyframes lab-in {from {opacity:.55;transform:translateY(-5px)}}
+  }
+}
+@media print { .lab-help {display:none} }
+@media screen {
+  body main,body main.wrap,body .lab-head,body footer.wrap {width:min(91%,1300px);padding-inline:0;max-width:none}
+  body main,body main.wrap {padding-top:0}
+  body main > :first-child:not(.column) {margin-top:0}
+  body .lab-head > div {display:block;margin:0;padding:0;max-width:none}
+  body .lab-head .lab-side {max-width:40%}
+  .lab-head .lab-side :is(#network-online,#network-assets) {font-size:.75rem}
+  .lab-side .lab-help[open] {color:var(--lab-muted)}
+  main label:has(>select) {min-width:0;grid-template-columns:minmax(0,1fr)}
+  main select {min-width:0;width:100%;max-width:100%}
+  main .tab-list button {border-radius:0}
+  main .tab-list button:hover {color:var(--lab-green)}
+  main :is(.drop,.drop-zone,.file-button):focus-within {border-color:var(--lab-green)}
+  main .file-button:focus-within {outline:2px solid var(--lab-green);outline-offset:4px}
+  main .drop,main .migrator .drop-zone {padding:26px 12px;border-radius:12px;background:#131a19}
+  main .drop.dragging,main .migrator .drop-zone.dragging {background:#223e32;border-color:var(--lab-green)}
+  main .samples button[aria-pressed=true] {background:#213e32;border-color:var(--lab-green)}
+  main .samples button:hover {border-color:var(--lab-green)}
+  main :is(.metric,.controls,.chart) {font-variant-numeric:tabular-nums}
+  @media (max-width:940px) {
+    body .lab-head .lab-side {max-width:100%;margin-top:10px}
+    body .lab-head h1 {overflow-wrap:anywhere}
+  }
+  @media(max-width:480px) {
+    main .migrator,main .audit-grid {grid-template-columns:minmax(0,1fr)}
+    main .tab-list {gap:4px}
+    main .tab-list button {flex:1;font-size:.85rem}
+    main .fields:has(#renewal) {grid-template-columns:1fr}
+  }
+}
+.lab-help .lab-network {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--lab-line);padding-top:12px;margin:16px 0 4px}
+.lab-help .lab-network h2 {font-size:.88rem;margin:0;letter-spacing:0}
+.lab-help #network-assets {display:block;overflow-wrap:anywhere}
+.lab-help>small {font-size:.79rem}
+  
+  /* Episode-specific workspace */
+  @media screen {
+    :root { --lab-green:#c6afff; --lab-ink:#151321; --lab-panel:#201d32 }
+    body .lab-nav a:first-child svg {fill:var(--lab-green)}
+    .lab-head h1 em {color:var(--lab-green)}
+    
+    :root {--lab-line:#403951;--green:#7aebba}
+    .lab-head h1 em {font:680 1em/1 system-ui,sans-serif}
+    main .panel.results {background:#19172a}
+    main .stage {background-color:#110f1d;background-image:radial-gradient(#382e50 1px,transparent 1px);background-size:16px 16px;border:1px solid #403752;border-radius:12px}
+    .node {fill:#28243c;stroke:#a792df}
+    .stage figcaption {background:#19172a;font-size:.88rem}
+    .graph-controls {display:flex;gap:6px 20px;flex-wrap:wrap;margin:10px 0;font-size:.88rem;color:#d7cbf7}
+    .graph-controls label {display:flex;align-items:center;min-height:38px;cursor:pointer}
+    .results:has(#route-focus:checked) .link:not(.hot) {opacity:.16}
+    .results:has(#route-focus:checked) .link.hot {stroke-width:4}
+    .results:has(#route-pause:checked) .link.hot {animation-play-state:paused}
+    .controls label:has(input[type=checkbox]:checked) {color:#dfcbff}
+    .score[data-level=resilient] {color:#7aebba}
+    .reach li {background:#25213a}
+    .stage .label {font-weight:600}
+
+  }
+</style>
+</head>
+<body>
+  <nav class="lab-nav" aria-label="Zero Myth Lab">
+    <a href="https://yoxm.github.io/#ep05" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 48 36" aria-hidden="true"><path d="M7 2h36l-4 8-23 16h22l-4 8H0l4-8 23-16H3zM24 22l19-13-6 13z"/></svg>Zero Myth Lab<span class="issue">EP 05</span></a>
+    <a href="https://www.youtube.com/@ZeroMythLabs" target="_blank" rel="noopener noreferrer">YouTube ↗</a>
+    <a href="https://x.com/yooeyou" target="_blank" rel="noopener noreferrer">X<span class="handle">&nbsp;@yooeyou</span> ↗</a>
+  </nav>
+
+<header class="lab-head">
+    <div class="lab-copy">
+      <h1>Passkey <em>recovery</em></h1>
+      <p class="lab-deck">Test how a lost device can lock you out. Use the switches without entering any account details.</p>
+    </div>
+    <div class="lab-side">
+      <output id="network" class="network">Outbound requests: 0 · Bytes uploaded: 0 B</output>
+      <details class="lab-help">
+        <summary>How to use</summary>
+        <ol><li>Simulate losing your phone.</li><li>Trace the circular dependencies in the graph.</li><li>Add an independent recovery method and compare the score.</li></ol>
+      </details>
+    </div>
+  </header>
+  <main>
+  <div class="layout">
+    <aside class="panel controls" aria-label="Stress test inputs">
+      <fieldset>
+        <legend>Disaster stress test</legend>
+        <label><input type="checkbox" id="stolen">Phone Stolen</label>
+        <label><input type="checkbox" id="wipe">Trade-In Wipe</label>
+        <label><input type="checkbox" id="loggedOut">All Sessions Logged Out</label>
+        <label><input type="checkbox" id="lostKey">Primary Hardware Key Lost</label>
+        <label><input type="checkbox" id="suspended">Cloud Account Suspended</label>
+      </fieldset>
+      <fieldset>
+        <legend>Recovery setup</legend>
+        <label class="range" for="keys">Hardware FIDO2 Keys Enrolled <output id="keysValue" for="keys">0</output></label>
+        <input type="range" id="keys" min="0" max="3" value="0">
+        <label class="range" for="devices">Trusted Secondary Devices at Home <output id="devicesValue" for="devices">0</output></label>
+        <input type="range" id="devices" min="0" max="3" value="0">
+        <label><input type="checkbox" id="vault">Cross-Platform Vault</label>
+      </fieldset>
+      <details>
+        <summary>Recovery assumptions</summary>
+        <p class="small">Keys are already enrolled on root email and the vault where supported. Banking uses an everyday passkey in this drill.</p>
+        <label><input type="checkbox" id="adp" checked>Cloud E2EE / Apple ADP enabled</label>
+        <label><input type="checkbox" id="cloudRecovery">Usable offline cloud recovery method available</label>
+        <label><input type="checkbox" id="paper">Independent offline vault recovery ready</label>
+        <label><input type="checkbox" id="migrated">Credential migration tested before wipe</label>
+        <label><input type="checkbox" id="selfVault">Vault login passkey is stored inside itself</label>
+        <label><input type="checkbox" id="hardwareOnly" checked>Enrolled root keys are the only root fallback</label>
+      </details>
+      <div class="actions"><button id="print" type="button">Print blank sheet</button><button id="export" type="button">Export Local Audit JSON</button></div>
+    </aside>
+    <section class="panel results" aria-label="Stress test results">
+      <div class="topline"><h2>Recovery dependency graph</h2><output id="score" class="score" aria-live="polite">Survival Score: 18/100 FRAGILE</output></div>
+      <div class="graph-controls">
+        <label><input type="checkbox" id="route-focus"> Highlight lockout routes</label>
+        <label><input type="checkbox" id="route-pause"> Pause flow</label>
+      </div>
+      <figure class="stage">
+        <svg id="graph" viewBox="0 0 620 350" role="img" aria-labelledby="graphTitle graphDesc">
+          <title id="graphTitle">Passkey recovery dependencies</title>
+          <desc id="graphDesc">Arrows point to prerequisites.</desc>
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#7a94a6"/></marker>
+            <marker id="hot" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#ff7885"/></marker>
+            <marker id="exit" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#73e0b2"/></marker>
+          </defs>
+          <g id="edges"></g><g id="nodes"></g>
+        </svg>
+        <figcaption>Arrows point to prerequisites. Red lines flag lockout routes. Green lines lead to an independent way in.</figcaption>
+      </figure>
+      <ul id="reach" class="reach" aria-label="Account reachability"></ul>
+      <h2 id="active" aria-live="polite">3 Active Circular Deadlocks</h2>
+      <p id="mode" class="small"></p>
+      <ul id="trees" class="trees"></ul>
+      <p class="small">The Survival Score compares configurations in this drill. Actual recovery depends on enrollment, service rules and access to the recovery method.</p>
+    </section>
+  </div>
+</main>
+<article class="worksheet">
+  <h1>Emergency Recovery Sheet</h1>
+  <p>Print a fresh copy, then record safe storage locations by hand. Keep the sheet somewhere you can reach without your phone.</p>
+  <section><h2>Vault sign-in hint or kit location</h2><div class="writing"></div></section>
+  <section><h2>Two-factor recovery code location</h2><div class="writing"></div></section>
+  <section><h2>Cloud recovery contact or key location (Apple key: 28 characters)</h2><div class="writing"></div></section>
+  <section><h2>Spare hardware key location</h2><div class="writing"></div></section>
+  <section><h2>First account to recover and date last tested</h2><div class="writing"></div></section>
+</article>
+<noscript><p>Enable JavaScript to run the local simulation.</p></noscript>
+<script id="ground-truth" type="application/json">
+[
+  {
+    "tree_id": "T1_stolen_single_phone_2fa_loop",
+    "title": "The Single-Phone Traveler Deadlock (Stolen iPhone + eSIM + iCloud Keychain)",
+    "preconditions": {
+      "apple_or_google_single_device": true,
+      "second_logged_in_device_at_home": false,
+      "independent_cross_platform_vault": false,
+      "hardware_backup_key": false
+    },
+    "trigger_event": "Primary phone stolen or destroyed away from home",
+    "dependency_cycle": [
+      "New phone requires Apple ID / Google Account login",
+      "Cloud login demands 6-digit code from trusted device OR SMS to stolen eSIM",
+      "Carrier eSIM portal demands email / passkey verification",
+      "Email & carrier passkeys sit locked inside the unreachable cloud keychain"
+    ],
+    "severity": "CRITICAL (3-14 day manual identity freeze or physical carrier-store visit required)",
+    "fix_rule": "Keep at least 1 logged-in secondary device at home OR store critical bootstrap credentials in an OS-agnostic vault + hardware spare key."
+  },
+  {
+    "tree_id": "T2_e2ee_adp_forgotten_recovery_key",
+    "title": "Zero-Knowledge Cloud Enclave Brick (ADP / E2EE Enabled Without Paper Recovery Key)",
+    "preconditions": {
+      "cloud_e2ee_or_adp_enabled": true,
+      "printed_28char_recovery_key_or_contact": false,
+      "all_trusted_devices_lost_or_broken": true
+    },
+    "trigger_event": "Only trusted device fails or passcode forgotten while Advanced Data Protection / GPM PIN E2EE is active",
+    "dependency_cycle": [
+      "Cloud server holds only ciphertext encrypted by device hardware key / 28-char Recovery Key",
+      "Apple/Google support mathematically cannot decrypt or reset the keychain",
+      "Every synced passkey in the cloud vault is permanently destroyed"
+    ],
+    "severity": "FATAL (100% permanent cryptographic loss of all synced passkeys)",
+    "fix_rule": "Never enable iCloud ADP or Google E2EE without a printed offline Recovery Key + trusted Recovery Contact."
+  },
+  {
+    "tree_id": "T3_vault_self_bootstrap_cycle",
+    "title": "The Self-Locking Vault Paradox (Storing Your Vault's Own Login Passkey Inside Itself)",
+    "preconditions": {
+      "vault_login_uses_passkey": true,
+      "that_passkey_stored_inside_same_vault": true,
+      "offline_master_password_or_2fa_recovery_sheet": false
+    },
+    "trigger_event": "All browser/mobile vault sessions logged out simultaneously (OS wipe or security token expiry)",
+    "dependency_cycle": [
+      "To open Vault A, user is prompted for Vault A's passkey",
+      "Vault A's passkey is encrypted inside Vault A"
+    ],
+    "severity": "FATAL (Circular A -> A deadlock unless Master Password + paper 2FA recovery code exist)",
+    "fix_rule": "Root vault authentication must NEVER depend solely on a secret stored inside itself; anchor the vault with a memorized Master Password + printed Emergency Kit + physical FIDO2 key."
+  },
+  {
+    "tree_id": "T4_ecosystem_tradein_wipe",
+    "title": "The Trade-In Counter Lock-In (iPhone Wiped Before Switching to Android/Windows)",
+    "preconditions": {
+      "passkeys_in_os_native_keychain_only": true,
+      "old_os_device_wiped_at_tradein": true,
+      "cpx_migration_run_before_wipe": false
+    },
+    "trigger_event": "User switches from iPhone to Android (or vice versa) and factory-resets old phone at store counter before running FIDO CXP transfer",
+    "dependency_cycle": [
+      "Desktop CSV export only copied passwords and silently dropped 100% of passkeys",
+      "No remaining iOS/macOS device exists to run CXP export or scan caBLE QR codes",
+      "Passwordless accounts reject login until manual customer-support ID verification per site"
+    ],
+    "severity": "HIGH (Account-by-account lockout across dozens of passwordless services)",
+    "fix_rule": "Store everyday passkeys in an OS-agnostic vault (Bitwarden / 1Password) OR execute mobile FIDO CXP app-to-app transfer BEFORE wiping old hardware."
+  },
+  {
+    "tree_id": "T5_single_yubikey_no_spare",
+    "title": "The Single-Hardware-Key Cliff (1x YubiKey Enrolled, 0 Backup Keys)",
+    "preconditions": {
+      "hardware_key_only_mode": true,
+      "enrolled_hardware_keys_count": 1
+    },
+    "trigger_event": "Single YubiKey lost from keychain or USB port snapped",
+    "dependency_cycle": [
+      "Hardware-bound FIDO2 keys (BE=0) have zero cloud backup by cryptographic design",
+      "Account rejects SMS/email fallback because high-security mode / Advanced Protection is active"
+    ],
+    "severity": "CRITICAL (Multi-day lockout or permanent loss on zero-knowledge accounts)",
+    "fix_rule": "Hardware keys always travel in pairs: register Key #1 (daily carry) and Key #2 (fireproof home/off-site drawer) during the same 60-second setup session."
+  },
+  {
+    "tree_id": "T6_cloud_account_ban_cascade",
+    "title": "The Big-Tech Account Ban Cascade (Google/Apple Account Suspended)",
+    "preconditions": {
+      "passkeys_tied_to_single_bigtech_account": true,
+      "independent_vault_or_second_passkey_per_rp": false
+    },
+    "trigger_event": "Automated Google or Apple account suspension (payment dispute, false-positive abuse flag, compromised session lock)",
+    "dependency_cycle": [
+      "Master Google/Apple identity is locked by automated trust-and-safety system",
+      "Cloud passkey sync & new-device bootstrap halt immediately",
+      "Third-party banking, tax, and work logins tied purely to that cloud keychain become collateral damage"
+    ],
+    "severity": "HIGH (Single point of identity failure across unrelated third-party websites)",
+    "fix_rule": "Decouple your credential vault from your email/OS provider (cross-platform vault + 2 hardware keys for your top 5 root accounts)."
+  }
+]
+</script>
+<script id="model">
+const treeData = JSON.parse(document.getElementById("ground-truth").textContent);
+const defaults = Object.freeze({
+  stolen:false, wipe:false, loggedOut:false, lostKey:false, suspended:false,
+  keys:0, devices:0, vault:false, adp:true, cloudRecovery:false,
+  paper:false, migrated:false, selfVault:false, hardwareOnly:true
+});
+const shocks = ["stolen", "wipe", "loggedOut", "lostKey", "suspended"];
+const baselineTests = ["stolen", "wipe"];
+const triggerKeys = ["stolen", null, "loggedOut", "wipe", "lostKey", "suspended"];
+const labels = ["Single-phone traveler", "Encrypted recovery dead end", "Vault needs itself",
+  "Trade-in wipe", "Single hardware key", "Cloud suspension cascade"];
+
+function conditions(s) {
+  const hardwareBackup = s.keys >= 2;
+  const onlyPhone = s.devices === 0;
+  const nativeOnly = !s.vault;
+  return [
+    {apple_or_google_single_device:onlyPhone, second_logged_in_device_at_home:!onlyPhone,
+      independent_cross_platform_vault:s.vault, hardware_backup_key:hardwareBackup},
+    {cloud_e2ee_or_adp_enabled:s.adp, printed_28char_recovery_key_or_contact:s.cloudRecovery,
+      all_trusted_devices_lost_or_broken:onlyPhone && (s.stolen || s.wipe)},
+    {vault_login_uses_passkey:s.vault && s.selfVault, that_passkey_stored_inside_same_vault:s.vault && s.selfVault,
+      offline_master_password_or_2fa_recovery_sheet:s.paper},
+    {passkeys_in_os_native_keychain_only:nativeOnly, old_os_device_wiped_at_tradein:s.wipe,
+      cpx_migration_run_before_wipe:s.migrated},
+    {hardware_key_only_mode:s.hardwareOnly, enrolled_hardware_keys_count:s.keys},
+    {passkeys_tied_to_single_bigtech_account:nativeOnly, independent_vault_or_second_passkey_per_rp:s.vault || s.migrated}
+  ];
+}
+
+function evaluate(state) {
+  const s = {...defaults, ...state};
+  const stress = shocks.some(key => s[key]);
+  const incident = stress ? s : {...s, ...Object.fromEntries(baselineTests.map(key => [key, true]))};
+  const actual = conditions(incident);
+  const trees = treeData.map((tree, index) => {
+    const key = triggerKeys[index];
+    const exposed = Object.entries(tree.preconditions).every(([name, value]) => actual[index][name] === value);
+    const triggered = exposed && (key ? incident[key] : true);
+    return {...tree, short_id:"T" + (index + 1), conditions:actual[index],
+      status:triggered ? (stress ? "blocked" : "exposed") : exposed ? "at risk" : "clear"};
+  });
+
+  const availableKeys = Math.max(0, s.keys - Number(s.lostKey));
+  const rootKey = availableKeys > 0;
+  const usablePhone = !(incident.stolen || incident.wipe);
+  const trusted = usablePhone || s.devices > 0;
+  const cloud = !s.suspended && (trusted || s.cloudRecovery);
+  const openVault = s.vault && (!s.selfVault || (!s.loggedOut && trusted) || s.paper || rootKey);
+  const vault = s.vault ? openVault : cloud;
+  const available = {
+    "Root Email":[rootKey, "Enrolled hardware key", !s.hardwareOnly && (vault || s.migrated), "Restored credential"],
+    "Password Vault":[openVault, "Independent vault", !s.vault && cloud, "OS keychain"],
+    "Banking":[s.migrated, "Tested migrated credential", vault, "Everyday passkey"]
+  };
+  const paths = Object.fromEntries(Object.entries(available).map(([account, opts]) => {
+    const [first, firstPath, second, secondPath] = opts;
+    return [account, first ? firstPath : second ? secondPath : null];
+  }));
+  const active = trees.filter(tree => ["blocked", "exposed"].includes(tree.status));
+  const blocked = Object.values(paths).filter(path => path === null).length;
+  const score = Math.max(0, Math.min(100, 18 + 14 * (3 - blocked) + 12 * Number(s.vault) +
+    12 * Number(s.keys >= 2 && rootKey) + 6 * Number(s.devices > 0) + 5 * Number(s.paper) +
+    5 * Number(s.cloudRecovery || s.migrated) - (stress ? 3 * active.length : 0)));
+  return {state:s, stress, trees, active:active.map(tree => tree.short_id), paths,
+    graph:{trusted, cloud, openVault, rootKey, migrated:s.migrated},
+    score, level:score >= 75 ? "RESILIENT" : score >= 45 ? "BUFFERED" : "FRAGILE"};
+}
+</script>
+<script id="ui">
+const $ = id => document.getElementById(id);
+const svgNS = $("graph").namespaceURI;
+const nodeLayout = {
+  phone:[65,62,"New phone"], cloud:[304,62,"Cloud sign-in"], trusted:[540,62,"Trusted device"],
+  esim:[540,167,"Carrier / eSIM"], email:[304,167,"Root email"], vault:[304,270,"Vault"],
+  bank:[540,270,"Banking"], spare:[65,270,"Independent exit"]
+};
+
+function appendSVG(parent, tag, attrs, copy) {
+  const element = document.createElementNS(svgNS, tag);
+  for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, value);
+  if (copy) element.textContent = copy;
+  parent.append(element);
+}
+
+function graph(result) {
+  const edges = $("edges");
+  const nodes = $("nodes");
+  edges.replaceChildren();
+  nodes.replaceChildren();
+  const has = (...ids) => ids.some(id => result.active.includes(id));
+  const route = (d, tone = "") => appendSVG(edges, "path", {
+    d, class:"link " + tone, "marker-end":"url(#" + (tone || "arrow") + ")"
+  });
+  route("M126 62 H241", has("T1", "T4") ? "hot" : "");
+  route("M365 62 H477", has("T2") ? "hot" : "");
+  route("M338 81 C370 135 410 152 479 160", has("T1") ? "hot" : "");
+  route("M479 170 H367", has("T1") ? "hot" : "");
+  route("M304 187 V248", has("T1","T3") ? "hot" : "");
+  if (!result.state.vault) route("M244 262 C154 223 145 129 265 82", has("T1","T2","T4","T6") ? "hot" : "");
+  if (has("T3")) route("M274 288 C255 329 355 329 336 289", "hot");
+  route("M479 270 H367", has("T4","T6") ? "hot" : "");
+  if (result.graph.rootKey) route("M241 164 C155 168 131 210 96 250", "exit");
+  if (result.graph.openVault || result.graph.migrated) route("M241 270 H128", "exit");
+  if (result.state.cloudRecovery) route("M247 67 C128 78 69 158 66 249", "exit");
+  if (has("T5")) route("M240 179 Q132 202 106 249", "hot");
+  const status = {
+    cloud:result.graph.cloud, trusted:result.graph.trusted,
+    email:!!result.paths["Root Email"], vault:!!result.paths["Password Vault"], bank:!!result.paths.Banking,
+    spare:result.graph.rootKey || result.graph.openVault || result.graph.migrated || result.state.cloudRecovery
+  };
+  for (const [key,[x,y,copy]] of Object.entries(nodeLayout)) {
+    const css = !(key in status) ? "" : status[key] ? " reachable" : " blocked";
+    appendSVG(nodes,"rect",{x:x-61,y:y-19,width:122,height:38,rx:8,class:"node"+css});
+    appendSVG(nodes,"text",{x,y:y+5,class:"label"},copy);
+  }
+  appendSVG(nodes, "text", {x:310,y:337,class:"graph-note"},
+    result.active.length ? result.active.join("  ·  ") : "No active lockout routes");
+  $("graphDesc").textContent = "Arrows point to prerequisites. " +
+    Object.entries(result.paths).map(([role,path]) => role + " — " + (path || "blocked")).join(". ");
+}
+
+function render(result) {
+  $("keysValue").textContent = result.state.keys;
+  $("devicesValue").textContent = result.state.devices;
+  $("score").textContent = "Survival Score: " + result.score + "/100 " + result.level;
+  $("score").dataset.level = result.level.toLowerCase();
+  $("active").textContent = result.active.length + " Active Circular Deadlock" + (result.active.length === 1 ? "" : "s");
+  $("mode").textContent = result.stress ? "Showing the selected incidents together." :
+    "Baseline drill shows the phone-loss and trade-in exposures. Select incidents to run a specific scenario.";
+  graph(result);
+  const reach = Object.entries(result.paths).map(([account,path]) => {
+    const row = document.createElement("li");
+    const title = document.createElement("b");
+    const status = document.createElement("span");
+    title.textContent = account;
+    status.textContent = path ? "Reachable · " + path : "Blocked in drill";
+    status.className = path ? "small ok" : "small bad";
+    row.append(title,status);
+    return row;
+  });
+  $("reach").replaceChildren(...reach);
+  const open = new Set([...$("trees").querySelectorAll("details[open]")].map(item => item.dataset.tree));
+  $("trees").replaceChildren(...result.trees.map((tree,index) => {
+    const item = document.createElement("li");
+    const details = document.createElement("details");
+    details.dataset.tree = tree.short_id;
+    details.open = open.has(tree.short_id);
+    const title = document.createElement("summary");
+    title.textContent = tree.short_id + " · " + labels[index] + " · " + tree.status;
+    title.className = result.active.includes(tree.short_id) ? "bad" : "";
+    const trigger = document.createElement("p");
+    trigger.textContent = tree.trigger_event;
+    trigger.className = "small";
+    const steps = document.createElement("ol");
+    steps.className = "small";
+    for (const step of tree.dependency_cycle) {
+      const edge = document.createElement("li");
+      edge.textContent = index === 1 && step === tree.dependency_cycle.at(-1) ?
+        "Without a usable recovery route, the synced copy can remain permanently inaccessible." : step;
+      steps.append(edge);
+    }
+    const fix = document.createElement("p");
+    fix.textContent = index === 1 ? "Verify a usable cloud recovery route while you still have access." : tree.fix_rule;
+    fix.className = "small";
+    details.append(title,trigger,steps,fix);
+    item.append(details);
+    return item;
+  }));
+}
+
+function stateFromControls() {
+  return Object.fromEntries(Object.keys(defaults).map(key => {
+    const control = $(key);
+    return [key, control.type === "checkbox" ? control.checked : control.valueAsNumber];
+  }));
+}
+
+let result;
+function update() {
+  result = evaluate(stateFromControls());
+  render(result);
+  $("network").textContent = "Outbound requests: 0 · Bytes uploaded: 0 B";
+}
+for (const key of Object.keys(defaults)) $(key).addEventListener("input", update);
+$("print").addEventListener("click", () => window.print());
+$("export").addEventListener("click", () => {
+  const audit = {version:1, exercise:"passkey-lockout", outbound_requests:0, bytes_uploaded:0, ...result};
+  const url = URL.createObjectURL(new Blob([JSON.stringify(audit,null,2) + "\n"], {type:"application/json"}));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "passkey-lockout-audit.json";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+update();
+</script>
+</body>
+</html>
